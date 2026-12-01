@@ -1,5 +1,6 @@
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 export const MAX_TEXT_CHARS = 20000;
+export const MAX_SLUG_CHARS = 64;
 
 export function isFileSizeOk(bytes: number): boolean {
   return bytes <= MAX_FILE_BYTES;
@@ -53,4 +54,45 @@ const UUID_PREFIX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 
 export function fileNameFromPath(path: string): string {
   return path.replace(UUID_PREFIX, '');
+}
+
+const SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const SHORT_ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789';
+const SHORTLINK_ROUTE = /^\/r\/([^/]+)\/?$/i;
+
+/** Lowercased shortlink slug, or null if empty/invalid. */
+export function normalizeSlug(input: string): string | null {
+  const s = input.trim().toLowerCase();
+  return SLUG_RE.test(s) ? s : null;
+}
+
+/** Random 5-character short code avoiding ambiguous characters (0/o/1/l). */
+export function generateShortSlug(length = 5): string {
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  let out = '';
+  for (const b of bytes) out += SHORT_ALPHABET[b & 31];
+  return out;
+}
+
+export function shortlinkPath(slug: string): string {
+  return `/r/${slug}`;
+}
+
+export function shortlinkUrl(slug: string, origin: string): string {
+  return `${origin.replace(/\/$/, '')}${shortlinkPath(slug)}`;
+}
+
+export function isShortlinkPath(pathname: string): boolean {
+  return SHORTLINK_ROUTE.test(pathname);
+}
+
+export function extractShortSlug(pathname: string): string | null {
+  const m = SHORTLINK_ROUTE.exec(pathname);
+  if (!m) return null;
+  try {
+    return normalizeSlug(decodeURIComponent(m[1]));
+  } catch {
+    return null;
+  }
 }

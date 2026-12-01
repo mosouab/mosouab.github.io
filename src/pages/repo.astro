@@ -32,6 +32,12 @@ import Base from '../layouts/Base.astro';
   }
   .repo-form textarea { resize: vertical; }
   .repo-form-actions { display: flex; gap: 8px; }
+  .slug-row { display: flex; gap: 8px; align-items: center; }
+  .slug-row[hidden] { display: none; }
+  .slug-field { display: flex; align-items: center; flex: 1 1 200px; background: var(--surface); border: 1px solid var(--border-dark); border-radius: var(--radius); overflow: hidden; }
+  .slug-prefix { padding: 7px 0 7px 9px; font-size: 13px; color: var(--muted); user-select: none; white-space: nowrap; }
+  .repo .slug-field input[type='text'] { border: none; border-radius: 0; padding: 7px 9px 7px 2px; flex: 1; min-width: 0; width: auto; font: inherit; font-size: 13px; color: var(--fg); background: transparent; outline: none; }
+  .slug-field:focus-within { outline: 1px solid var(--accent); border-color: var(--accent); }
   .repo .seg { display: inline-flex; align-self: flex-start; border: 1px solid var(--border-dark); border-radius: var(--radius); }
   .repo .seg-btn { background: none; border: none; font: inherit; font-size: 12px; padding: 5px 12px; cursor: pointer; color: var(--soft); }
   .repo .seg-btn.active { background: var(--ink); color: var(--bg); }
@@ -44,11 +50,16 @@ import Base from '../layouts/Base.astro';
   .drop-url { display: block; margin-top: 4px; font-size: 12.5px; color: var(--soft); overflow-wrap: anywhere; }
   .drop-text { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
   .drop-meta { display: block; margin-top: 4px; font-size: 12px; color: var(--soft); }
+  .drop-short { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin-top: 6px; font-size: 12px; }
+  .drop-short-label { color: var(--muted); font-size: 11px; }
+  .drop-short-link { color: var(--accent); overflow-wrap: anywhere; }
   .drop-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .slug-editor { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-dark); }
+  .slug-editor .slug-field { max-width: 280px; }
   .drop .delete.armed { border-color: #c0362c; color: #c0362c; }
   .drops-empty { color: var(--muted); font-size: 12.5px; }
   @media (max-width: 560px) {
-    .repo-form input[type='text'], .repo-form input[type='password'], .repo-form textarea { font-size: 16px; }
+    .repo-form input[type='text'], .repo-form input[type='password'], .repo-form textarea, .repo .slug-field input[type='text'] { font-size: 16px; }
     .drop-date { margin-left: 0; }
   }
 </style>

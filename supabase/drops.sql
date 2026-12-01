@@ -10,20 +10,23 @@ create table public.drops (
   body text check (length(body) <= 20000),
   storage_path text,
   size_bytes bigint check (size_bytes >= 0),
+  slug text unique check (slug ~ '^[a-z0-9][a-z0-9_-]{0,63}$'),
   created_at timestamptz not null default now(),
   constraint drops_kind_fields check (
     (kind = 'link' and url is not null and body is null and storage_path is null and size_bytes is null)
-    or (kind = 'text' and body is not null and length(trim(body)) > 0 and url is null and storage_path is null and size_bytes is null)
+    or (kind = 'text' and body is not null and length(trim(body)) > 0 and url is null and storage_path is null and size_bytes is null and slug is null)
     or (kind = 'file' and storage_path is not null and size_bytes is not null and url is null and body is null)
   )
 );
 
 grant select on public.drops to anon, authenticated;
 grant insert, delete on public.drops to authenticated;
+grant update (slug) on public.drops to authenticated;
 
 alter table public.drops enable row level security;
 create policy drops_read on public.drops for select to anon, authenticated using (true);
 create policy drops_insert on public.drops for insert to authenticated with check (public.is_admin());
+create policy drops_update on public.drops for update to authenticated using (public.is_admin()) with check (public.is_admin());
 create policy drops_delete on public.drops for delete to authenticated using (public.is_admin());
 
 -- Public bucket: files download by link without login; only the admin can upload or delete.
