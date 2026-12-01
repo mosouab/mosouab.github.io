@@ -5,11 +5,46 @@ import ProjectCard from '../components/ProjectCard.astro';
 import AsciiDonut from '../components/AsciiDonut.astro';
 
 const socials = [
-  { name: 'Github', href: 'https://github.com/mosouab' },
-  { name: 'LinkedIn', href: 'https://linkedin.com/in/mosouab' },
+  { name: 'Github', href: 'https://github.com/mosouab', rel: 'me' },
+  { name: 'LinkedIn', href: 'https://www.linkedin.com/in/mosouab', rel: 'me' },
   { name: 'Email', href: 'mailto:mohamed.souab2@gmail.com' },
   { name: 'CV.pdf ↓', href: '/cv.pdf' },
 ];
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Person',
+      '@id': 'https://mosouab.me/#person',
+      name: 'Mohamed Souab',
+      url: 'https://mosouab.me',
+      image: 'https://mosouab.me/profile.jpg',
+      jobTitle: 'Robotics & Embedded AI Engineer',
+      affiliation: {
+        '@type': 'CollegeOrUniversity',
+        name: 'Université Paris-Saclay',
+      },
+      alumniOf: [
+        { '@type': 'CollegeOrUniversity', name: "Université d'Évry Paris-Saclay" },
+        { '@type': 'CollegeOrUniversity', name: 'EST Kénitra, Université Ibn Tofail' },
+      ],
+      knowsAbout: ['Robotics', 'Autonomous Vehicles', 'PX4', 'ROS 2', 'SLAM', 'Embedded AI', 'Edge AI'],
+      sameAs: [
+        'https://github.com/mosouab',
+        'https://www.linkedin.com/in/mosouab',
+        'https://www.univ-evry.fr/toute-lactualite/au-mit-mohamed-souab-decouvre-lart-doser-experimenter.html',
+      ],
+    },
+    {
+      '@type': 'WebSite',
+      '@id': 'https://mosouab.me/#website',
+      url: 'https://mosouab.me',
+      name: 'Mohamed Souab',
+      author: { '@id': 'https://mosouab.me/#person' },
+    },
+  ],
+};
 
 const projects = (await getCollection('projects')).sort(
   (a, b) => a.data.order - b.data.order
@@ -53,7 +88,11 @@ const timeline = [
 ];
 ---
 
-<Base title="Mohamed Souab — robotics, autonomous systems & embedded AI">
+<Base
+  title="Mohamed Souab — Robotics & Embedded AI"
+  description="Mohamed Souab — Robotics & embedded AI student at Université Paris-Saclay. Autonomous drones (PX4), ROS 2 mobile robots, digital twins, and edge AI."
+  jsonLd={jsonLd}
+>
   <!-- hero -->
   <header class="hero">
     <div class="wrap hero-grid">
@@ -77,7 +116,7 @@ const timeline = [
           <span class="social-label">find me elsewhere</span>
           <div class="social-row">
             {socials.map((s) => (
-              <a class="social-btn" href={s.href}>{s.name}</a>
+              <a class="social-btn" href={s.href} rel={s.rel}>{s.name}</a>
             ))}
           </div>
         </div>

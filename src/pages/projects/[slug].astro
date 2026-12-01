@@ -12,10 +12,27 @@ export async function getStaticPaths() {
 
 const { project } = Astro.props;
 const { Content } = await render(project);
-const { title, summary, tags, repo } = project.data;
+const { title, summary, tags, repo, thumb } = project.data;
+const pageUrl = new URL(`/projects/${project.id}/`, Astro.site ?? 'https://mosouab.me').href;
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareSourceCode',
+  name: title,
+  description: summary,
+  url: pageUrl,
+  codeRepository: repo,
+  keywords: tags,
+  ...(thumb ? { image: new URL(thumb, Astro.site ?? 'https://mosouab.me').href } : {}),
+  author: {
+    '@type': 'Person',
+    '@id': 'https://mosouab.me/#person',
+    name: 'Mohamed Souab',
+    url: 'https://mosouab.me',
+  },
+};
 ---
 
-<Base title={`${title} — Mohamed Souab`} description={summary}>
+<Base title={`${title} — Mohamed Souab`} description={summary} image={thumb} type="article" jsonLd={jsonLd}>
   <article class="wrap">
     <a class="back" href="/#projects">← back to projects</a>
     <h1>{title}</h1>

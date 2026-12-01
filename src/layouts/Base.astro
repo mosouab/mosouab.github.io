@@ -11,13 +11,29 @@ interface Props {
   title: string;
   description?: string;
   noindex?: boolean;
+  image?: string;
+  type?: 'website' | 'article';
+  publishedTime?: string;
+  jsonLd?: Record<string, unknown>;
 }
 
 const {
   title,
   noindex = false,
-  description = 'Mohamed Souab — robotics, autonomous vehicles & embedded AI. Self-flying drones, mobile robots, applied AI, and embedded systems.',
+  description = 'Mohamed Souab — Robotics & embedded AI student at Université Paris-Saclay. Autonomous drones (PX4), ROS 2 mobile robots, digital twins, and edge AI.',
+  image = '/profile.jpg',
+  type = 'website',
+  publishedTime,
+  jsonLd,
 } = Astro.props;
+
+const site = Astro.site ?? new URL('https://mosouab.me');
+const normalizedPath = Astro.url.pathname.endsWith('/') || Astro.url.pathname.includes('.')
+  ? Astro.url.pathname
+  : `${Astro.url.pathname}/`;
+const canonicalUrl = new URL(normalizedPath, site).href;
+const ogImage = new URL(image, site).href;
+const serializedLd = jsonLd ? JSON.stringify(jsonLd).replace(/<\//g, '<\\/') : null;
 ---
 
 <!doctype html>
@@ -26,11 +42,21 @@ const {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
-    {noindex && <meta name="robots" content="noindex, nofollow" />}
+    <meta name="author" content="Mohamed Souab" />
+    {noindex ? <meta name="robots" content="noindex, nofollow" /> : <link rel="canonical" href={canonicalUrl} />}
+    <meta property="og:site_name" content="Mohamed Souab" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={type} />
+    {!noindex && <meta property="og:url" content={canonicalUrl} />}
+    <meta property="og:image" content={ogImage} />
+    {publishedTime && <meta property="article:published_time" content={publishedTime} />}
+    <meta name="twitter:card" content={image === '/profile.jpg' ? 'summary' : 'summary_large_image'} />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    {serializedLd && <script type="application/ld+json" set:html={serializedLd} />}
     <title>{title}</title>
   </head>
   <body>

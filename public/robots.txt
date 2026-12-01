@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /repo
+Disallow: /r/
+
+Sitemap: https://mosouab.me/sitemap.xml

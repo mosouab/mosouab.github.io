@@ -1,13 +1,14 @@
 ---
 // A spinning ASCII torus — the famous donut.c, ported to the browser.
-// Decorative: hidden from screen readers, frozen for reduced-motion users.
+// Rendered on <canvas> (aria-hidden + data-nosnippet) so crawlers never index raw ASCII characters.
 ---
 
-<pre class="donut" aria-hidden="true"></pre>
+<canvas class="donut" aria-hidden="true" data-nosnippet></canvas>
 
 <script>
-  const pre = document.querySelector<HTMLPreElement>('.donut');
-  if (pre) {
+  const canvas = document.querySelector<HTMLCanvasElement>('canvas.donut');
+  const ctx = canvas?.getContext('2d');
+  if (canvas && ctx) {
     const width = 50;
     const height = 24;
     const chars = '.,-~:;=!*#$@';
@@ -16,7 +17,36 @@
     const K1y = K1x * 0.5;
     let A = 0.6, B = 1.2;
 
+    let cssW = 0;
+    let cssH = 0;
+    let lineH = 12;
+    let font = '10px monospace';
+    let color = '#161616';
+
+    function measure() {
+      if (!canvas || !ctx) return;
+      const style = getComputedStyle(canvas);
+      const fontSize = parseFloat(style.fontSize) || 10;
+      font = `${fontSize}px ${style.fontFamily || 'monospace'}`;
+      color = style.color || '#161616';
+      lineH = fontSize * 1.05;
+      ctx.font = font;
+      const sample = 'M'.repeat(width);
+      cssW = Math.ceil(ctx.measureText(sample).width);
+      cssH = Math.ceil(lineH * height);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.style.width = `${cssW}px`;
+      canvas.style.height = `${cssH}px`;
+      canvas.width = Math.ceil(cssW * dpr);
+      canvas.height = Math.ceil(cssH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.font = font;
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = color;
+    }
+
     function frame() {
+      if (!ctx) return;
       const b = new Array(width * height).fill(' ');
       const zb = new Array(width * height).fill(0);
       const cA = Math.cos(A), sA = Math.sin(A);
@@ -43,21 +73,31 @@
           }
         }
       }
-      let out = '';
-      for (let r = 0; r < height; r++) out += b.slice(r * width, (r + 1) * width).join('') + '\n';
-      pre.textContent = out;
+      ctx.clearRect(0, 0, cssW, cssH);
+      for (let r = 0; r < height; r++) {
+        ctx.fillText(b.slice(r * width, (r + 1) * width).join(''), 0, r * lineH);
+      }
     }
 
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    measure();
     frame();
+    document.fonts?.ready.then(() => {
+      measure();
+      frame();
+    });
+    window.addEventListener('resize', () => {
+      measure();
+      frame();
+    });
 
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!reduce) {
       let visible = true;
       let last = 0;
       new IntersectionObserver(
         ([e]) => { visible = e.isIntersecting; },
         { threshold: 0 }
-      ).observe(pre);
+      ).observe(canvas);
 
       function loop(now: number) {
         if (visible && now - last > 50) {
@@ -75,17 +115,10 @@
 
 <style>
   .donut {
-    margin: 0;
-    padding: 0;
-    background: none;
-    border: none;
-    overflow: visible;
+    display: block;
     font-family: var(--font-mono);
     font-size: clamp(7px, 1.15vw, 11px);
-    line-height: 1.05;
-    letter-spacing: 0.04em;
     color: var(--ink);
-    white-space: pre;
     user-select: none;
   }
 </style>

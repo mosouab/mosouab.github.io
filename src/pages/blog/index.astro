@@ -7,9 +7,10 @@ const posts = (await getCollection('blog')).sort(
 );
 ---
 
-<Base title="Notes — Mohamed Souab" description="Notes on drones, edge AI, and industrial automation.">
+<Base title="Notes — Mohamed Souab" description="Technical notes by Mohamed Souab on autonomous drones (PX4), ROS 2 robotics, edge AI, and industrial automation.">
   <div class="wrap page">
     <div class="label">Notes</div>
+    <h1>Technical notes</h1>
     <p class="intro">
       Occasional write-ups on drones, edge AI, PLCs, and whatever ate my weekend.
     </p>
@@ -32,6 +33,14 @@ const posts = (await getCollection('blog')).sort(
     max-width: var(--w-read);
     padding: 48px 24px 72px;
     min-height: 50vh;
+  }
+
+  h1 {
+    font-family: var(--font-display);
+    font-variation-settings: 'ROND' 100;
+    font-weight: 900;
+    font-size: clamp(28px, 6vw, 40px);
+    margin: 14px 0 0;
   }
 
   .intro {

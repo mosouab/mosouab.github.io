@@ -12,9 +12,31 @@ export async function getStaticPaths() {
 
 const { post } = Astro.props;
 const { Content } = await render(post);
+const pageUrl = new URL(`/blog/${post.id}/`, Astro.site ?? 'https://mosouab.me').href;
+const publishedIso = post.data.date.toISOString();
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BlogPosting',
+  headline: post.data.title,
+  description: post.data.description,
+  url: pageUrl,
+  datePublished: publishedIso,
+  author: {
+    '@type': 'Person',
+    '@id': 'https://mosouab.me/#person',
+    name: 'Mohamed Souab',
+    url: 'https://mosouab.me',
+  },
+};
 ---
 
-<Base title={`${post.data.title} — Mohamed Souab`} description={post.data.description}>
+<Base
+  title={`${post.data.title} — Mohamed Souab`}
+  description={post.data.description}
+  type="article"
+  publishedTime={publishedIso}
+  jsonLd={jsonLd}
+>
   <article class="wrap">
     <a class="back" href="/blog">← all notes</a>
     <h1>{post.data.title}</h1>
