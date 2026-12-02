@@ -12,21 +12,34 @@ export async function getStaticPaths() {
 
 const { post } = Astro.props;
 const { Content } = await render(post);
-const pageUrl = new URL(`/blog/${post.id}/`, Astro.site ?? 'https://mosouab.me').href;
+const site = Astro.site ?? new URL('https://mosouab.me');
+const pageUrl = new URL(`/blog/${post.id}/`, site).href;
 const publishedIso = post.data.date.toISOString();
 const jsonLd = {
   '@context': 'https://schema.org',
-  '@type': 'BlogPosting',
-  headline: post.data.title,
-  description: post.data.description,
-  url: pageUrl,
-  datePublished: publishedIso,
-  author: {
-    '@type': 'Person',
-    '@id': 'https://mosouab.me/#person',
-    name: 'Mohamed Souab',
-    url: 'https://mosouab.me',
-  },
+  '@graph': [
+    {
+      '@type': 'BlogPosting',
+      headline: post.data.title,
+      description: post.data.description,
+      url: pageUrl,
+      datePublished: publishedIso,
+      author: {
+        '@type': 'Person',
+        '@id': 'https://mosouab.me/#person',
+        name: 'Mohamed Souab',
+        url: 'https://mosouab.me',
+      },
+    },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: new URL('/', site).href },
+        { '@type': 'ListItem', position: 2, name: 'Notes', item: new URL('/blog/', site).href },
+        { '@type': 'ListItem', position: 3, name: post.data.title, item: pageUrl },
+      ],
+    },
+  ],
 };
 ---
 
@@ -38,7 +51,7 @@ const jsonLd = {
   jsonLd={jsonLd}
 >
   <article class="wrap">
-    <a class="back" href="/blog">← all notes</a>
+    <a class="back" href="/blog/">← all notes</a>
     <h1>{post.data.title}</h1>
     <p class="date">{post.data.date.toISOString().slice(0, 10)}</p>
     <hr />

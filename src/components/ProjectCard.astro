@@ -1,5 +1,6 @@
 ---
 import type { CollectionEntry } from 'astro:content';
+import { publicImageDimensions } from '../utils/image-size';
 
 interface Props {
   project: CollectionEntry<'projects'>;
@@ -7,11 +8,12 @@ interface Props {
 
 const { project } = Astro.props;
 const { title, summary, tags, mediaLabel, thumb } = project.data;
+const dims = thumb ? publicImageDimensions(thumb) : null;
 ---
 
 <a class="card" href={`/projects/${project.id}/`}>
   {thumb ? (
-    <img class="thumb" src={thumb} alt={`${title} preview`} loading="lazy" />
+    <img class="thumb" src={thumb} alt={`${title} preview`} width={dims?.width} height={dims?.height} loading="lazy" decoding="async" />
   ) : (
     <div class="media" aria-hidden="true">
       <span>[ {mediaLabel} ]</span>

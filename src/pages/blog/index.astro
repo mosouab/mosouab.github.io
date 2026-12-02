@@ -5,9 +5,33 @@ import Base from '../../layouts/Base.astro';
 const posts = (await getCollection('blog')).sort(
   (a, b) => b.data.date.valueOf() - a.data.date.valueOf()
 );
+const site = Astro.site ?? new URL('https://mosouab.me');
+const pageUrl = new URL('/blog/', site).href;
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'CollectionPage',
+      name: 'Notes — Mohamed Souab',
+      description: 'Technical notes by Mohamed Souab on autonomous drones (PX4), ROS 2 robotics, edge AI, and industrial automation.',
+      url: pageUrl,
+    },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: new URL('/', site).href },
+        { '@type': 'ListItem', position: 2, name: 'Notes', item: pageUrl },
+      ],
+    },
+  ],
+};
 ---
 
-<Base title="Notes — Mohamed Souab" description="Technical notes by Mohamed Souab on autonomous drones (PX4), ROS 2 robotics, edge AI, and industrial automation.">
+<Base
+  title="Notes — Mohamed Souab"
+  description="Technical notes by Mohamed Souab on autonomous drones (PX4), ROS 2 robotics, edge AI, and industrial automation."
+  jsonLd={jsonLd}
+>
   <div class="wrap page">
     <div class="label">Notes</div>
     <h1>Technical notes</h1>

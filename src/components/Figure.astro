@@ -1,4 +1,6 @@
 ---
+import { publicImageDimensions } from '../utils/image-size';
+
 interface Props {
   src: string;
   alt: string;
@@ -6,10 +8,11 @@ interface Props {
 }
 
 const { src, alt, caption } = Astro.props;
+const dims = publicImageDimensions(src);
 ---
 
 <figure class="fig">
-  <img src={src} alt={alt} loading="lazy" />
+  <img src={src} alt={alt} width={dims?.width} height={dims?.height} loading="lazy" decoding="async" />
   {caption && <figcaption>{caption}</figcaption>}
 </figure>
 

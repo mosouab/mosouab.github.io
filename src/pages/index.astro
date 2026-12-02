@@ -60,12 +60,28 @@ const skills = [
   'MATLAB / Simulink', 'Docker', 'Linux', 'TIA Portal / WinCC',
 ];
 
-const timeline = [
+const timeline: Array<{
+  when: string;
+  what: string;
+  where: string;
+  note: string | null;
+  links?: Array<{ label: string; href: string }>;
+}> = [
   {
     when: '2025 — 2027',
     what: "Master's in EEA — Autonomous Mobile Systems (M2 SAM)",
     where: 'Université Paris-Saclay',
     note: 'Control, fault diagnosis, signal and image processing, and embedded computing for autonomous ground and aerial vehicles.',
+  },
+  {
+    when: '2026',
+    what: "Innov'Action Learning Expedition",
+    where: "MIT · Université d'Évry Paris-Saclay",
+    note: 'Selected to represent the university in Boston with EdgeSense, my edge predictive-maintenance project.',
+    links: [
+      { label: 'EdgeSense →', href: '/projects/edgesense/' },
+      { label: "Université d'Évry feature ↗", href: 'https://www.univ-evry.fr/toute-lactualite/au-mit-mohamed-souab-decouvre-lart-doser-experimenter.html' },
+    ],
   },
   {
     when: 'apr — jun 2024',
@@ -130,7 +146,7 @@ const timeline = [
   <!-- about -->
   <section id="about">
     <div class="wrap">
-      <div class="label">About me</div>
+      <h2 class="label">About me</h2>
       <div class="about-grid">
         <div class="about-bio">
           <p>
@@ -159,9 +175,10 @@ const timeline = [
             class="photo"
             src="/profile.jpg"
             alt="Mohamed Souab by the sea at sunset"
-            width="240"
-            height="240"
+            width="480"
+            height="853"
             loading="lazy"
+            decoding="async"
           />
           <dl class="facts">
             <div><dt>Focus</dt><dd>robotics · autonomous vehicles · embedded AI</dd></div>
@@ -176,7 +193,7 @@ const timeline = [
   <!-- experience / education -->
   <section id="path">
     <div class="wrap">
-      <div class="label">The path so far</div>
+      <h2 class="label">The path so far</h2>
       <ol class="timeline">
         {timeline.map((t) => (
           <li>
@@ -185,6 +202,13 @@ const timeline = [
               <div class="what">{t.what}</div>
               <div class="where">{t.where}</div>
               {t.note && <p class="note">{t.note}</p>}
+              {t.links && (
+                <p class="timeline-links">
+                  {t.links.map((l) => (
+                    <a href={l.href}>{l.label}</a>
+                  ))}
+                </p>
+              )}
             </div>
           </li>
         ))}
@@ -195,7 +219,7 @@ const timeline = [
   <!-- projects -->
   <section id="projects">
     <div class="wrap">
-      <div class="label">Projects</div>
+      <h2 class="label">Projects</h2>
       <p class="section-intro">
         A few projects I keep coming back to. Click one for the full write-up.
       </p>
@@ -209,8 +233,8 @@ const timeline = [
   <section id="notes">
     <div class="wrap">
       <div class="head-row">
-        <div class="label">Recent notes</div>
-        <a class="view-all" href="/blog">view all →</a>
+        <h2 class="label">Recent notes</h2>
+        <a class="view-all" href="/blog/">view all →</a>
       </div>
       <ul class="posts">
         {posts.map((p) => (
@@ -226,7 +250,7 @@ const timeline = [
   <!-- contact -->
   <section id="contact">
     <div class="wrap">
-      <div class="label">Get in touch</div>
+      <h2 class="label">Get in touch</h2>
       <p class="section-intro">
         Want to talk robots and drones, or have a project in mind? Send me a message
         and I'll get back to you.
@@ -436,6 +460,14 @@ const timeline = [
   .note {
     font-size: 12px;
     color: var(--soft);
+    margin: 8px 0 0;
+  }
+
+  .timeline-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-size: 11.5px;
     margin: 8px 0 0;
   }
 
