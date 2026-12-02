@@ -19,28 +19,34 @@
 
     let cssW = 0;
     let cssH = 0;
+    let cellW = 7;
     let lineH = 12;
-    let font = '10px monospace';
+    let padY = 2;
+    let dpr = 1;
+    let font = '400 11px "Geist Mono", monospace';
     let color = '#161616';
 
     function measure() {
       if (!canvas || !ctx) return;
       const style = getComputedStyle(canvas);
-      const fontSize = parseFloat(style.fontSize) || 10;
-      font = `${fontSize}px ${style.fontFamily || 'monospace'}`;
+      const fontSize = parseFloat(style.fontSize) || 11;
+      font = `400 ${fontSize}px "Geist Mono", monospace`;
       color = style.color || '#161616';
       lineH = fontSize * 1.05;
+      padY = Math.ceil(fontSize * 0.15);
       ctx.font = font;
-      const sample = 'M'.repeat(width);
-      cssW = Math.ceil(ctx.measureText(sample).width);
-      cssH = Math.ceil(lineH * height);
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const charW = ctx.measureText('@').width || fontSize * 0.6;
+      cellW = charW + fontSize * 0.04;
+      cssW = Math.ceil(cellW * width);
+      cssH = Math.ceil(lineH * height + padY * 2);
+      dpr = Math.max(window.devicePixelRatio || 1, 1);
       canvas.style.width = `${cssW}px`;
       canvas.style.height = `${cssH}px`;
-      canvas.width = Math.ceil(cssW * dpr);
-      canvas.height = Math.ceil(cssH * dpr);
+      canvas.width = Math.round(cssW * dpr);
+      canvas.height = Math.round(cssH * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.font = font;
+      ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       ctx.fillStyle = color;
     }
@@ -75,7 +81,12 @@
       }
       ctx.clearRect(0, 0, cssW, cssH);
       for (let r = 0; r < height; r++) {
-        ctx.fillText(b.slice(r * width, (r + 1) * width).join(''), 0, r * lineH);
+        const y = Math.round((padY + r * lineH) * dpr) / dpr;
+        const row = r * width;
+        for (let c = 0; c < width; c++) {
+          const ch = b[row + c];
+          if (ch !== ' ') ctx.fillText(ch, Math.round((c + 0.5) * cellW * dpr) / dpr, y);
+        }
       }
     }
 
