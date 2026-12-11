@@ -211,6 +211,25 @@ section {
   color: var(--fg);
 }
 
+/* Right-aligned columns hold numbers with units ("5.3 cm"); keep each on one line. */
+.prose th[style*='text-align:right'],
+.prose td[style*='text-align:right'] {
+  white-space: nowrap;
+}
+
+/* On phones a wide table scrolls sideways instead of pushing the page wider. */
+@media (max-width: 640px) {
+  .prose table {
+    display: block;
+    overflow-x: auto;
+  }
+
+  /* Text columns would otherwise shrink to a word or two per line. */
+  .prose td:not([style*='text-align:right']) {
+    min-width: 11em;
+  }
+}
+
 .prose blockquote {
   margin: 18px 0;
   padding: 4px 18px;

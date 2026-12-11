@@ -1,53 +1,124 @@
 ---
-title: ML Digital Twin of a Drone
-summary: Teaching machine learning models to imitate a quadrotor's flight dynamics. LSTM vs Neural ODE vs XGBoost, trained on flight data collected in simulation through ROS 2.
-tags: [PyTorch, Neural ODE, LSTM, XGBoost, ROS 2, Gazebo]
-repo: https://github.com/mosouab/drone_ml_digital_twin
+title: Digital Twin of a Tello Drone
+summary: A model that gets the same stick commands as a real Tello and predicts where it will go. Part 1 covers 24 flights in a Vicon arena and a benchmark of 18 models, where physics plus a learned correction comes out on top.
+tags: [ROS 2 Jazzy, Gazebo, Vicon, Neural ODE, XGBoost, System ID]
+repo: https://github.com/mosouab/tello_twin
 order: 3
-mediaLabel: prediction vs ground truth plots
-thumb: /projects/ml-digital-twin/xgboost-scatter.png
+mediaLabel: vicon flight paths
+thumb: /projects/ml-digital-twin/shapes-3d.png
 ---
 
 import Figure from '../../components/Figure.astro';
 
-A digital twin is only as good as its dynamics model. Instead of deriving a
-quadrotor's equations of motion by hand, I wanted to see whether a machine learning
-model could learn those dynamics from flight data alone, and which type of model
-does it best.
+*Part 1: real flights and the first models · December 2026*
+
+My Master project (E3A, Université d'Évry Paris-Saclay, at the IBISC lab) is a digital twin of a DJI/Ryze Tello. The twin is a model that receives the same stick commands as the real drone and predicts where it will go. If it's good enough, you can test flight plans on it, compare it with the real drone to spot faults, and later keep the two in sync while they fly.
+
+This post covers the first part: getting flight data I can trust, and finding out which models can actually predict the drone.
+
+## Why I started with the data
+
+Two student projects worked on this last year. When my supervisor re-ran them, most of the problems were in the data and the evaluation, not the models:
+
+- half of the logged samples were duplicates;
+- training and test sets were split at random instead of by flight;
+- no model beat the trivial prediction "nothing changes".
+
+So I didn't touch a neural network until I had a dataset I could defend.
+
+## The flight stack
+
+I rebuilt everything on ROS 2 Jazzy. One drone node talks to the real Tello over Wi-Fi, to a Gazebo Harmonic simulation, or to a fake drone used in tests, and the rest of the code doesn't know which one it's talking to.
+
+That node owns the safety rules:
+
+- hover if the commands stop for 0.3 s;
+- land if Vicon is lost for 1.5 s;
+- land on low battery;
+- stop before the drone is predicted to leave the flight volume.
+
+Flights are written as YAML plans: take off, go to a point, step inputs, random excitation, land. Every plan goes through a dry run against the lab's flight volume before it's allowed to fly.
 
 <Figure
-  src="/projects/ml-digital-twin/lstm-trajectories.png"
-  alt="LSTM predicted vs actual state trajectories"
-  caption="LSTM predictions against the true state across several held-out test flights."
+  src="/projects/ml-digital-twin/pipeline.png"
+  alt="Pipeline from a YAML flight plan through the drone node to a dataset and a model benchmark"
+  caption="From a flight plan to a dataset and a benchmark. The same code drives the real Tello and the simulator."
 />
 
-## Collecting the data
+The detail I care most about is small. The dataset records the stick commands that were actually sent, stamped at the moment they were sent, rather than what the plan asked for. A builder then lines up the Vicon clock with the laptop clock, runs quality checks, and writes one Parquet file per flight at 100 Hz. About 460 automated tests cover the stack, including simulated flights in Gazebo.
 
-A ROS 2 node flies a simulated quadrotor in Gazebo and logs synchronized state and
-command pairs: position, attitude (converted from quaternions), linear velocities,
-and the velocity commands that produced them. That gives a clean time-series record
-of what the drone was doing and what it was told to do, which is the raw material for
-learning the dynamics.
+## One day in the Vicon arena
 
-## Three models, one question
+On 10 December I got a day in the IBISC Vicon arena, swapping two batteries between flights. By the evening I had 24 flights, 36 minutes in total.
 
-Each model gets the same job: given the current state and command, predict the next
-state.
-
-- **LSTM** — the classic sequence model; learns temporal patterns in how the drone behaves.
-- **Neural ODE** — models the dynamics as a continuous-time differential equation learned by a neural network, which is conceptually closest to how the physics actually works.
-- **XGBoost** — gradient-boosted trees as a fast tabular baseline that ignores time entirely.
+Most were system-identification plans: short doublets, staircases and multi-sine sweeps on all four sticks, plus a minute of random moves. I also flew squares and 3D diamonds under closed-loop control. They're kept out of training and used only as test flights.
 
 <Figure
-  src="/projects/ml-digital-twin/xgboost-scatter.png"
-  alt="XGBoost predicted vs true scatter plot"
-  caption="The XGBoost baseline: predicted vs. true values across the state variables."
+  src="/projects/ml-digital-twin/shapes-3d.png"
+  alt="3D Vicon paths of three square flights and three diamond flights"
+  caption="Vicon paths of the six shape flights. They're never used for training."
 />
 
-## Why it matters
+The real drone differed from the simulator in ways that matter:
 
-A learned dynamics model gives you a simulator that runs much faster than full
-physics. That opens the door to rapid control prototyping, model-predictive control,
-and anomaly detection, where the drone isn't responding the way the twin predicts.
-It's the same idea behind [EdgeSense](/projects/edgesense/), applied to a different
-machine.
+- **It's slow.** After a stick change there's about 0.2 s of pure delay, then roughly a second before the speed settles. A 0.3 stick ends up at about 0.4 m/s.
+- **It mostly ignores small sticks:** there's a dead zone of about ±0.1.
+- **Its own telemetry is a poor reference.** The velocity has 0.1 m/s resolution and, on this drone, the opposite sign to Vicon. The height read 0.24 m while Vicon said 0.71 m. Vicon is the ground truth; the telemetry is recorded, but no model trains on it.
+- **Vicon data needed cleaning.** Streamed over TCP, it arrives in bursts, so I timed it with Vicon's own frame counter instead of the arrival time. A mislabelled marker also made the pose jump about 5 cm for a frame or two now and then; those frames are filtered out.
+
+<Figure
+  src="/projects/ml-digital-twin/step-response.png"
+  alt="Stick command and measured forward speed during a doublet and a staircase of small steps"
+  caption="A ±0.3 doublet, then a staircase of small steps. The drone lags the stick and barely reacts to the small ones."
+/>
+
+## The first models
+
+Every model was trained on 14 flights, with 2 kept for validation, and tested on the other 8: two system-identification flights and the six shapes.
+
+The test is strict. Each model gets the drone's state at one instant, then only the stick commands, and has to predict the position 1, 5 and 10 seconds later, with no help from Vicon along the way.
+
+I benchmarked 18 models. Four are worth keeping, and they're the only ones discussed here:
+
+| Model | What it is | 1 s | 5 s | 10 s | Training time |
+|---|---|---:|---:|---:|---:|
+| `greybox` | first-order physics with a delay, four parameters per axis | 5.3 cm | 34 cm | 0.46 m | 6 s |
+| `gb_xgboost` | the physics model, plus gradient boosting that learns what it misses | 3.3 cm | 19 cm | 0.32 m | 3 s |
+| `knode` | the physics model, plus a small neural network inside its equations | 3.1 cm | 19 cm | 0.32 m | 4 min |
+| `lss_knode` | the same idea, plus a small learned hidden state | 2.9 cm | 16 cm | 0.30 m | 17 min |
+
+*Mean position error after 1, 5 and 10 s of prediction on the eight test flights. Training times are on Colab; `lss_knode`'s includes its hidden-state sub-model.*
+
+<Figure
+  src="/projects/ml-digital-twin/benchmark-10s.png"
+  alt="Position error after 10 seconds for the four models, overall and split by flight type"
+  caption="Position error after 10 s of prediction. Left: all eight test flights, with 95 % bootstrap intervals. Right: the two system-identification flights against the six shapes."
+/>
+
+What came out:
+
+- **Physics plus a learned correction wins.** The three hybrids predict the position to about 3 cm after 1 s, and 0.30–0.32 m after 10 s. The physics model alone gets 0.46 m. For scale, assuming the drone keeps its current velocity gives 3.1 m.
+- **The three hybrids are statistically tied.** Their intervals overlap almost completely, so the choice comes down to cost. `gb_xgboost` trains in 3 seconds, which makes it the practical pick; `lss_knode` and `knode` are the most accurate on paper.
+- **The gain is on the shapes.** On the two system-identification test flights, all four models land between 0.24 and 0.28 m. On the shapes, the physics model reaches 0.61 m while the hybrids stay at 0.35–0.38 m.
+- **The real drone is about ten times harder than the simulator.** In Gazebo, `lss_knode` reaches 2 cm at 10 s and the physics model 4 cm.
+
+## Compared with last year
+
+Last year's project also flew the Tello under Vicon. But its neural ODE was trained on about five minutes of the drone's own 10 Hz telemetry, split 80/20 by rows rather than by flight, and its test loss never dropped below its first logged value.
+
+What changed this year isn't a cleverer network; it's the data:
+
+- Vicon at 100 Hz, aligned with the commands actually sent;
+- flights designed to excite the dynamics;
+- a split by flight;
+- a fixed evaluation with baselines that every model has to beat.
+
+## What's next
+
+I think the biggest gain is in the physics model. It's linear, but the drone ignores small sticks, and the shape flights are full of small corrections. Adding a dead zone should improve every hybrid built on top of it.
+
+After that:
+
+1. Train the hybrids on longer prediction horizons. Today they learn from predictions of 1.5 s or less, but they're judged at 10 s.
+2. Another lab day with larger sticks, so the test shapes are no longer outside the training range.
+3. Then the twin itself: keeping a live model in sync with the real drone, adding the camera, and raising a flag when the two disagree.
