@@ -18,13 +18,11 @@ Part 1 is about getting flight data I can trust, and building a model that can a
 
 ## Why I started with the data
 
-Two student projects worked on this last year. When my supervisor re-ran them, most of the problems were in the data and the evaluation, not the models:
+A model is only as good as the flights it learns from, and a careless evaluation can make a bad one look good. So I set three rules before touching a neural network:
 
-- half of the logged samples were duplicates;
-- training and test sets were split at random instead of by flight;
-- no model beat the trivial prediction "nothing changes".
-
-So I didn't touch a neural network until I had a dataset I could defend.
+- no duplicated samples in the logs;
+- training and test sets split by flight, never at random;
+- every model has to beat the trivial prediction "nothing changes".
 
 ## The flight stack
 
