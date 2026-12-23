@@ -76,7 +76,7 @@ The real drone differed from the simulator in ways that matter:
 
 I tested various architectures from research, and this hybrid one performed best: it had the lowest position error after 5 and 10 seconds.
 
-The idea is to let a simple physics-like formula do most of the work, and have a small neural network correct what the formula gets wrong. The name says the same thing: LSS is the linear state-space part, and KNODE stands for knowledge-based neural ordinary differential equation.
+It's a linear state-space model (LSS) with a small neural network that learns the residual dynamics. KNODE stands for knowledge-based neural ordinary differential equation.
 
 The combination is my own, but the ideas come from published work:
 
@@ -89,20 +89,18 @@ The combination is my own, but the ideas come from published work:
   caption="The twin. The dashed frame is LSS-KNODE's equation: a linear part plus a neural correction. The bottom row is the Kalman filter, used when the drone's telemetry is available."
 />
 
-At each step of 0.02 s, the model computes an acceleration:
+The model is integrated with a 0.02 s step:
 
 ```text
-acceleration = A·v + B·u  +  network(v, u)  +  rotation(v)
+dv/dt = A·v + B·u  +  network(v, u)  +  rotation(v)
 ```
 
-Here `v` is the velocity (forward, left, up and yaw rate) and `u` is the four sticks.
+`v` is the velocity in the heading frame (forward, left, up) plus the yaw rate, and `u` is the four sticks.
 
-1. **Delay.** The sticks are shifted in time first, because the drone takes about 0.2 s to react on the horizontal axes.
-2. **Linear part.** `B·u` pushes the drone and `A·v` brakes it. Training can only find braking values, so this part can't run away.
-3. **Neural correction.** Two layers of 48 neurons, about 3,000 weights, add what a straight line can't express. Mostly, it learned the stick dead zone, without being told about it. The correction is exactly zero at hover, and it's capped so it can't take over on inputs it has never seen.
-4. **Rotation.** The velocity is measured in the drone's own frame, so turning changes the numbers even when the motion doesn't. That's exact geometry, with nothing to learn.
-
-The sum is integrated into the next velocity, which goes back in for the next step, and then into a position.
+1. **Delay.** Each stick has its own fixed input delay, about 0.2 s on the horizontal axes.
+2. **Linear part.** `A` is parametrised to be Hurwitz, so it stays stable whatever the training finds. The axes are decoupled.
+3. **Neural correction.** Two layers of 48 neurons, about 3,000 weights, capture the nonlinear part. Mostly, it learned the stick dead zone, without being told about it. The correction is exactly zero at hover, and it's capped so it can't take over on inputs it has never seen.
+4. **Rotation.** The exact term for a heading frame that turns with the drone; nothing is learned here.
 
 The two parts are trained one after the other. The linear part is fitted first, then frozen while the network learns the rest. The training error is measured on short predicted trajectories of 0.5 to 1.5 s, not on single steps, so the model is penalised for errors that build up.
 
