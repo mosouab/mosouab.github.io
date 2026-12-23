@@ -125,17 +125,6 @@ The telemetry is calibrated against Vicon on the training flights first. On the 
 
 It isn't perfect. The filter still underestimates the distance travelled by about 6 %, because the twin is slightly too slow for a given stick. That matters in part 2, where the distance sets the size of everything.
 
-## Compared with last year
-
-Last year's project also flew the Tello under Vicon. But its neural ODE was trained on about five minutes of the drone's own 10 Hz telemetry, split 80/20 by rows rather than by flight, and its test loss never dropped below its first logged value.
-
-What changed this year isn't a cleverer network; it's the data:
-
-- Vicon at 100 Hz, aligned with the commands actually sent;
-- flights designed to excite the dynamics;
-- a split by flight;
-- a fixed evaluation with baselines that every model has to beat.
-
 ## Part 2: depth from one camera
 
 The Tello has one forward-facing camera and no depth sensor. To know how far things are, it has to move: when the drone slides sideways, near objects shift more in the image than far ones.
