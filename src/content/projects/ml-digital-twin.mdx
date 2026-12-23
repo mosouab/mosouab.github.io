@@ -1,7 +1,7 @@
 ---
 title: Digital Twin of a Tello Drone
-summary: A model that gets the same stick commands as a real Tello and predicts where it will go. Part 1 covers 24 flights in a Vicon arena and a benchmark of 18 models, where physics plus a learned correction comes out on top. Part 2 uses the twin to estimate depth from the drone's single camera.
-tags: [ROS 2 Jazzy, Gazebo, Vicon, Neural ODE, XGBoost, System ID, OpenCV, Monocular depth]
+summary: A model that gets the same stick commands as a real Tello and predicts where it will go. Part 1 covers 24 flights in a Vicon arena and the hybrid model behind the twin, simple physics plus a small neural network, kept on track by a Kalman filter. Part 2 uses the twin to estimate depth from the drone's single camera.
+tags: [ROS 2 Jazzy, Gazebo, Vicon, Neural ODE, Kalman filter, System ID, OpenCV, Monocular depth]
 repo: https://github.com/mosouab/tello_twin
 order: 3
 mediaLabel: vicon flight paths
@@ -14,7 +14,7 @@ import Figure from '../../components/Figure.astro';
 
 My Master project (E3A, Université d'Évry Paris-Saclay, at the IBISC lab) is a digital twin of a DJI/Ryze Tello. The twin is a model that receives the same stick commands as the real drone and predicts where it will go. If it's good enough, you can test flight plans on it, compare it with the real drone to spot faults, and later keep the two in sync while they fly.
 
-Part 1 is about getting flight data I can trust, and finding out which models can actually predict the drone. [Part 2](#part-2-depth-from-one-camera) puts the twin to use: measuring distances with the drone's single camera.
+Part 1 is about getting flight data I can trust, and building a model that can actually predict the drone. [Part 2](#part-2-depth-from-one-camera) puts the twin to use: measuring distances with the drone's single camera.
 
 ## Why I started with the data
 
@@ -72,35 +72,55 @@ The real drone differed from the simulator in ways that matter:
   caption="A ±0.3 doublet, then a staircase of small steps. The drone lags the stick and barely reacts to the small ones."
 />
 
-## The first models
+## The model: LSS-KNODE
 
-Every model was trained on 14 flights, with 2 kept for validation, and tested on the other 8: two system-identification flights and the six shapes.
+I tested various architectures from research, and this hybrid one performed best: it had the lowest position error after 5 and 10 seconds.
 
-The test is strict. Each model gets the drone's state at one instant, then only the stick commands, and has to predict the position 1, 5 and 10 seconds later, with no help from Vicon along the way.
-
-I benchmarked 18 models. Four are worth keeping, and they're the only ones discussed here:
-
-| Model | What it is | 1 s | 5 s | 10 s | Training time |
-|---|---|---:|---:|---:|---:|
-| `greybox` | first-order physics with a delay, four parameters per axis | 5.3 cm | 34 cm | 0.46 m | 6 s |
-| `gb_xgboost` | the physics model, plus gradient boosting that learns what it misses | 3.3 cm | 19 cm | 0.32 m | 3 s |
-| `knode` | the physics model, plus a small neural network inside its equations | 3.1 cm | 19 cm | 0.32 m | 4 min |
-| `lss_knode` | the same idea, plus a small learned hidden state | 2.9 cm | 16 cm | 0.30 m | 17 min |
-
-*Mean position error after 1, 5 and 10 s of prediction on the eight test flights. Training times are on Colab; `lss_knode`'s includes its hidden-state sub-model.*
+The idea is to let a simple physics-like formula do most of the work, and have a small neural network correct what the formula gets wrong. The name says the same thing: LSS is the linear state-space part, and KNODE stands for knowledge-based neural ordinary differential equation.
 
 <Figure
-  src="/projects/ml-digital-twin/benchmark-10s.png"
-  alt="Position error after 10 seconds for the four models, overall and split by flight type"
-  caption="Position error after 10 s of prediction. Left: all eight test flights, with 95 % bootstrap intervals. Right: the two system-identification flights against the six shapes."
+  src="/projects/ml-digital-twin/lss-knode.png"
+  alt="Diagram of the LSS-KNODE model: delayed sticks go into a linear part and a neural correction, whose sum is integrated into speed and position, with a Kalman filter correcting the speed from the Tello's telemetry"
+  caption="The twin. The dashed frame is LSS-KNODE's equation: a linear part plus a neural correction. The bottom row is the Kalman filter, used when the drone's telemetry is available."
 />
 
-What came out:
+At each step of 0.02 s, the model computes an acceleration:
 
-- **Physics plus a learned correction wins.** The three hybrids predict the position to about 3 cm after 1 s, and 0.30–0.32 m after 10 s. The physics model alone gets 0.46 m. For scale, assuming the drone keeps its current velocity gives 3.1 m.
-- **The three hybrids are statistically tied.** Their intervals overlap almost completely, so the choice comes down to cost. `gb_xgboost` trains in 3 seconds, which makes it the practical pick; `lss_knode` and `knode` are the most accurate on paper.
-- **The gain is on the shapes.** On the two system-identification test flights, all four models land between 0.24 and 0.28 m. On the shapes, the physics model reaches 0.61 m while the hybrids stay at 0.35–0.38 m.
-- **The real drone is about ten times harder than the simulator.** In Gazebo, `lss_knode` reaches 2 cm at 10 s and the physics model 4 cm.
+```text
+acceleration = A·v + B·u  +  network(v, u)  +  rotation(v)
+```
+
+Here `v` is the velocity (forward, left, up and yaw rate) and `u` is the four sticks.
+
+1. **Delay.** The sticks are shifted in time first, because the drone takes about 0.2 s to react on the horizontal axes.
+2. **Linear part.** `B·u` pushes the drone and `A·v` brakes it. Training can only find braking values, so this part can't run away.
+3. **Neural correction.** Two layers of 48 neurons, about 3,000 weights, add what a straight line can't express. Mostly, it learned the stick dead zone, without being told about it. The correction is exactly zero at hover, and it's capped so it can't take over on inputs it has never seen.
+4. **Rotation.** The velocity is measured in the drone's own frame, so turning changes the numbers even when the motion doesn't. That's exact geometry, with nothing to learn.
+
+The sum is integrated into the next velocity, which goes back in for the next step, and then into a position.
+
+The two parts are trained one after the other. The linear part is fitted first, then frozen while the network learns the rest. The training error is measured on short predicted trajectories of 0.5 to 1.5 s, not on single steps, so the model is penalised for errors that build up.
+
+The design also leaves room for a hidden state, meant for things I don't measure, such as the drone's tilt. The version I use has it switched off: turning it on helped over the first second but not over 10.
+
+### How well it predicts
+
+I trained it on 14 flights, kept 2 for validation, and tested on the other 8: two system-identification flights and the six shapes.
+
+The test is strict. The model gets the drone's state at one instant, then only the stick commands, with no help from Vicon along the way. Its mean position error is 2.9 cm after 1 s, 16 cm after 5 s and 0.30 m after 10 s. For scale, assuming the drone keeps its current velocity gives 3.1 m after 10 s.
+
+The real drone is also much harder than the simulator: in Gazebo, the same model reaches 2 cm at 10 s.
+
+### Keeping it on track with a Kalman filter
+
+On its own, the twin only sees the sticks, so its small errors add up. The Tello also reports its velocity, but coarsely and only about 10 times per second. A Kalman filter combines the two:
+
+- **Predict.** 50 times per second, the twin predicts the next velocity, and the filter grows its uncertainty a little.
+- **Correct.** When a telemetry reading arrives, the filter moves the prediction towards it. How far depends on which of the two is more certain.
+
+The telemetry is calibrated against Vicon on the training flights first. On the eight test flights, the filter's velocity error is 0.049 m/s, against 0.064 m/s for the calibrated telemetry alone.
+
+It isn't perfect. The filter still underestimates the distance travelled by about 6 %, because the twin is slightly too slow for a given stick. That matters in part 2, where the distance sets the size of everything.
 
 ## Compared with last year
 
@@ -123,7 +143,7 @@ I didn't use a learned depth network. The method is geometric:
 
 1. track up to 300 points from image to image;
 2. compute the rotation and the direction of motion from those tracks;
-3. take the length of the motion from the drone: its own velocity readings, the twin, or a filter that combines both;
+3. take the length of the motion from the drone: its own velocity readings, the twin, or the Kalman filter that combines both;
 4. refine the distance of each point as the drone moves, and keep only the points that have settled.
 
 ### In simulation, it works
@@ -181,7 +201,7 @@ These are still experiments; the live view keeps the simple interpolation for no
 
 ## What's next
 
-In part 1 I expected a dead zone to improve every hybrid. It didn't. The physics model went from 0.50 to 0.37 m after 10 s, but `lss_knode` stayed at 0.29 m: the learned part had probably picked it up already.
+For the model, I expected an explicit dead zone in the linear part to help. It didn't: after retraining with extra flights, the error stayed at 0.29 m after 10 s, with or without it. The network had probably picked it up already. The next thing to fix is the 6 % on distance.
 
 For depth, the order is:
 
