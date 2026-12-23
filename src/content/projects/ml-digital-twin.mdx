@@ -169,26 +169,19 @@ The simulated readings copy a flaw of the real ones: they show 0 when the drone 
 
 Two caveats. This twin was identified on the same simulator, which flatters it. And 27 % of the images have no settled point at all: hovering or turning on the spot gives no depth, whatever the filter.
 
-### On the real drone, the shape is right but the size isn't reliable
+### On the real drone
 
-I calibrated the camera with a checkerboard, wrote a small keyboard-flight tool with a live depth view, and flew at home. There's no Vicon there, so the only check is the floor: the drone's downward range sensor and the camera tilt tell how far each floor point should be.
+The same code runs on the real Tello's video. For now I can only show what it looks like: all the benchmarks in this part were done in simulation, and the distances on the real drone haven't been validated yet. That comes next, in the Vicon arena.
 
 <Figure
-  src="/projects/ml-digital-twin/depth-home-scale.png"
-  alt="Ratio of measured to expected floor distance over time for two home flights"
-  caption="Real flights at home, metres from the drone's velocity readings. Each dot is one image; 1.00 is right. In the second flight the drone drifts sideways without reporting it, and everything looks 1.6 times too far."
+  src="/projects/ml-digital-twin/depth-real.png"
+  alt="Two real images from the Tello with coloured points, next to the depth interpolated between the points"
+  caption="Real images from the Tello. Left: the points, coloured from near (blue) to far (red); grey points have no depth yet. Right: the depth interpolated between them. Black means no estimate."
 />
-
-- **The median looks great and hides the problem.** It's 0.99 on both flights, but only 73 % and 41 % of the images are within 10 %. The rest is too near or too far, and the errors cancel out.
-- **The error comes from the motion, not from the images.** On three earlier home flights, I replaced only the length of the motion with one deduced from the floor, and the error almost disappeared.
-- **Sometimes the drone doesn't know it's moving.** For about 25 s of the second flight it drifted at roughly 0.1 m/s while reporting almost nothing. The filter relies on the same readings, so it's fooled too. I haven't confirmed the cause.
-- **The twin doesn't win here.** Its clear advantage in simulation didn't carry over: on the first of these flights, the plain velocity readings were closer.
-
-Calibrating the camera and giving the twin a dead zone barely changed the scale. And the floor check uses the drone's own sensor, so it isn't independent. I still need to compare with a tape measure, then with Vicon.
 
 ### Filling the gaps
 
-A few dozen to 300 points make a sparse map. I compared 11 ways to fill the rest of the image from the same points, on two home recordings and one simulated flight.
+A few dozen to 300 points make a sparse map. I compared 11 ways to fill the rest of the image from the same points, on a simulated flight where the true depth is known.
 
 <Figure
   src="/projects/ml-digital-twin/depth-dense.png"
@@ -197,7 +190,7 @@ A few dozen to 300 points make a sparse map. I compared 11 ways to fill the rest
 />
 
 - **Optical flow merged over time is the best compromise.** It gets 61 % of the image right and about 3 % wrong, against 36 % and 2 % for the simple interpolation I use today.
-- **Filling everything means guessing.** The method that covers the most of a real image gets slightly more right, 64 %, but also 23 % wrong, and nothing in the picture tells you which parts to trust.
+- **Filling more means guessing.** Adding an image-guided fill gets slightly more right, 64 %, but also 23 % wrong, and nothing in the picture tells you which parts to trust.
 - **None of them fixes the size.** They all inherit the metres of the points they start from.
 
 These are still experiments; the live view keeps the simple interpolation for now.
@@ -206,9 +199,7 @@ These are still experiments; the live view keeps the simple interpolation for no
 
 For the model, I expected an explicit dead zone in the linear part to help. It didn't: after retraining with extra flights, the error stayed at 0.29 m after 10 s, with or without it. The network had probably picked it up already. The next thing to fix is the 6 % on distance.
 
-For depth, the order is:
+For depth:
 
-1. Fix the size. The most promising idea is to take it from the floor and the range sensor instead of the drone's reported motion.
-2. Check it against a distance measured with a tape.
-3. Move the merged optical flow into the live view.
-4. Then a proper benchmark in the Vicon arena.
+1. Benchmark it on the real drone in the Vicon arena, against measured distances.
+2. Move the merged optical flow into the live view.
