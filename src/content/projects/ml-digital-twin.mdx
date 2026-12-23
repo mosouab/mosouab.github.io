@@ -1,7 +1,7 @@
 ---
 title: Digital Twin of a Tello Drone
-summary: A model that gets the same stick commands as a real Tello and predicts where it will go. Part 1 covers 24 flights in a Vicon arena and a benchmark of 18 models, where physics plus a learned correction comes out on top.
-tags: [ROS 2 Jazzy, Gazebo, Vicon, Neural ODE, XGBoost, System ID]
+summary: A model that gets the same stick commands as a real Tello and predicts where it will go. Part 1 covers 24 flights in a Vicon arena and a benchmark of 18 models, where physics plus a learned correction comes out on top. Part 2 uses the twin to estimate depth from the drone's single camera.
+tags: [ROS 2 Jazzy, Gazebo, Vicon, Neural ODE, XGBoost, System ID, OpenCV, Monocular depth]
 repo: https://github.com/mosouab/tello_twin
 order: 3
 mediaLabel: vicon flight paths
@@ -10,11 +10,11 @@ thumb: /projects/ml-digital-twin/shapes-3d.png
 
 import Figure from '../../components/Figure.astro';
 
-*Part 1: real flights and the first models · December 2026*
+*Part 1: real flights and the first models · Part 2: depth from one camera · December 2026*
 
 My Master project (E3A, Université d'Évry Paris-Saclay, at the IBISC lab) is a digital twin of a DJI/Ryze Tello. The twin is a model that receives the same stick commands as the real drone and predicts where it will go. If it's good enough, you can test flight plans on it, compare it with the real drone to spot faults, and later keep the two in sync while they fly.
 
-This post covers the first part: getting flight data I can trust, and finding out which models can actually predict the drone.
+Part 1 is about getting flight data I can trust, and finding out which models can actually predict the drone. [Part 2](#part-2-depth-from-one-camera) puts the twin to use: measuring distances with the drone's single camera.
 
 ## Why I started with the data
 
@@ -113,12 +113,79 @@ What changed this year isn't a cleverer network; it's the data:
 - a split by flight;
 - a fixed evaluation with baselines that every model has to beat.
 
+## Part 2: depth from one camera
+
+The Tello has one forward-facing camera and no depth sensor. To know how far things are, it has to move: when the drone slides sideways, near objects shift more in the image than far ones.
+
+That gives the shape of the scene but not its size. The same video could show a small room seen by a slow drone or a big room seen by a fast one. To get metres, something has to say how far the drone really moved, and that's a job for the twin.
+
+I didn't use a learned depth network. The method is geometric:
+
+1. track up to 300 points from image to image;
+2. compute the rotation and the direction of motion from those tracks;
+3. take the length of the motion from the drone: its own velocity readings, the twin, or a filter that combines both;
+4. refine the distance of each point as the drone moves, and keep only the points that have settled.
+
+### In simulation, it works
+
+Gazebo knows the true distance of every pixel, so I could measure the error directly. On four test flights:
+
+| Where the metres come from | Points per image | Mean depth error |
+|---|---:|---:|
+| the drone's velocity readings | 138 | 15.8 % |
+| twin + velocity readings, filtered | 168 | 3.7 % |
+| the true motion, as a reference | 179 | 3.2 % |
+
+The simulated readings copy a flaw of the real ones: they show 0 when the drone moves slowly. The twin still knows the sticks are pushed, so it fills that gap. It runs live at 14 images per second on my laptop.
+
+<Figure
+  src="/projects/ml-digital-twin/depth-simulation.png"
+  alt="Simulated camera image with coloured points, the estimated depth map, and the true depth map"
+  caption="Simulation. Left: the measured points, coloured by distance. Middle: the depth filled in between them. Right: the true depth. Black means no estimate."
+/>
+
+Two caveats. This twin was identified on the same simulator, which flatters it. And 27 % of the images have no settled point at all: hovering or turning on the spot gives no depth, whatever the filter.
+
+### On the real drone, the shape is right but the size isn't reliable
+
+I calibrated the camera with a checkerboard, wrote a small keyboard-flight tool with a live depth view, and flew at home. There's no Vicon there, so the only check is the floor: the drone's downward range sensor and the camera tilt tell how far each floor point should be.
+
+<Figure
+  src="/projects/ml-digital-twin/depth-home-scale.png"
+  alt="Ratio of measured to expected floor distance over time for two home flights"
+  caption="Real flights at home, metres from the drone's velocity readings. Each dot is one image; 1.00 is right. In the second flight the drone drifts sideways without reporting it, and everything looks 1.6 times too far."
+/>
+
+- **The median looks great and hides the problem.** It's 0.99 on both flights, but only 73 % and 41 % of the images are within 10 %. The rest is too near or too far, and the errors cancel out.
+- **The error comes from the motion, not from the images.** On three earlier home flights, I replaced only the length of the motion with one deduced from the floor, and the error almost disappeared.
+- **Sometimes the drone doesn't know it's moving.** For about 25 s of the second flight it drifted at roughly 0.1 m/s while reporting almost nothing. The filter relies on the same readings, so it's fooled too. I haven't confirmed the cause.
+- **The twin doesn't win here.** Its clear advantage in simulation didn't carry over: on the first of these flights, the plain velocity readings were closer.
+
+Calibrating the camera and giving the twin a dead zone barely changed the scale. And the floor check uses the drone's own sensor, so it isn't independent. I still need to compare with a tape measure, then with Vicon.
+
+### Filling the gaps
+
+A few dozen to 300 points make a sparse map. I compared 11 ways to fill the rest of the image from the same points, on two home recordings and one simulated flight.
+
+<Figure
+  src="/projects/ml-digital-twin/depth-dense.png"
+  alt="Four depth maps made from the same points, next to the camera image and the true depth"
+  caption="One simulated flight. The percentages are the share of the image that is right (within 10 % of the truth), then the share that is wrong. The rest is left empty."
+/>
+
+- **Optical flow merged over time is the best compromise.** It gets 61 % of the image right and about 3 % wrong, against 36 % and 2 % for the simple interpolation I use today.
+- **Filling everything means guessing.** The method that covers the most of a real image gets slightly more right, 64 %, but also 23 % wrong, and nothing in the picture tells you which parts to trust.
+- **None of them fixes the size.** They all inherit the metres of the points they start from.
+
+These are still experiments; the live view keeps the simple interpolation for now.
+
 ## What's next
 
-I think the biggest gain is in the physics model. It's linear, but the drone ignores small sticks, and the shape flights are full of small corrections. Adding a dead zone should improve every hybrid built on top of it.
+In part 1 I expected a dead zone to improve every hybrid. It didn't. The physics model went from 0.50 to 0.37 m after 10 s, but `lss_knode` stayed at 0.29 m: the learned part had probably picked it up already.
 
-After that:
+For depth, the order is:
 
-1. Train the hybrids on longer prediction horizons. Today they learn from predictions of 1.5 s or less, but they're judged at 10 s.
-2. Another lab day with larger sticks, so the test shapes are no longer outside the training range.
-3. Then the twin itself: keeping a live model in sync with the real drone, adding the camera, and raising a flag when the two disagree.
+1. Fix the size. The most promising idea is to take it from the floor and the range sensor instead of the drone's reported motion.
+2. Check it against a distance measured with a tape.
+3. Move the merged optical flow into the live view.
+4. Then a proper benchmark in the Vicon arena.
