@@ -97,20 +97,75 @@ dv/dt = A·v + B·u  +  network(v, u)  +  rotation(v)
 
 `v` is the velocity in the heading frame (forward, left, up) plus the yaw rate, and `u` is the four sticks.
 
-1. **Delay.** Each stick has its own fixed input delay, about 0.2 s on the horizontal axes.
-2. **Linear part.** `A` is parametrised to be Hurwitz, so it stays stable whatever the training finds. The axes are decoupled.
-3. **Neural correction.** Two layers of 48 neurons, about 3,000 weights, capture the nonlinear part. Mostly, it learned the stick dead zone, without being told about it. The correction is exactly zero at hover, and it's capped so it can't take over on inputs it has never seen.
-4. **Rotation.** The exact term for a heading frame that turns with the drone; nothing is learned here.
+### The linear part
 
-The two parts are trained one after the other. The linear part is fitted first, then frozen while the network learns the rest. The training error is measured on short predicted trajectories of 0.5 to 1.5 s, not on single steps, so the model is penalised for errors that build up.
+The axes are decoupled, and `A` is parametrised to be Hurwitz, so this part stays stable whatever the training finds. Each stick also has a fixed input delay. Here is what the fit gives:
+
+| Axis | Delay | Steady gain | Time constant |
+|---|---:|---:|---:|
+| x (forward) | 0.20 s | 1.29 m/s | 0.80 s |
+| y (left) | 0.18 s | 1.31 m/s | 0.90 s |
+| z (up) | 0.06 s | 0.48 m/s | 0.52 s |
+| yaw | 0 s | 0.93 rad/s | 0.08 s |
+
+*The gain is the final speed for a full stick, if the drone were linear.*
+
+The rotation term is the exact one for a heading frame that turns with the drone; nothing is learned there.
+
+### The neural correction
+
+The network is a small MLP: two hidden layers of 48 `tanh` neurons, about 3,000 weights. It reads the velocity and the delayed sticks, and outputs an extra acceleration for each axis. Its raw output `f` isn't used directly:
+
+```text
+network(v, u) = 2 · tanh( (f(v, u) − f(0, 0)) / 2 )
+```
+
+That builds in two guarantees:
+
+- **Zero at hover.** Subtracting `f(0, 0)` makes the correction vanish when speed and sticks are zero, so the network can't invent a drift.
+- **Bounded.** The correction never exceeds ±2 m/s² (rad/s² for yaw), even on inputs far from the training data. With a stable linear part, the predicted speed stays bounded too. Some of the sequence models I tried had no such limit and diverged on the squares and diamonds.
+
+What did it learn? Mostly the stick dead zone, which nobody had told it about:
+
+<Figure
+  src="/projects/ml-digital-twin/model-steady-map.png"
+  alt="Final speed against held stick for each axis, for the linear part alone and for the full model"
+  caption="Final speed when a stick is held, in simulation. The full model is flat around zero, then steeper than the linear part. The grey band marks sticks within ±0.06."
+/>
+
+With the x stick held at 0.05, the linear part settles at 0.065 m/s and the full model at 0.019 m/s. At 0.30 it's the other way round: 0.39 against 0.45 m/s.
+
+### Training
+
+It's done in stages, so the network can't take over the linear part's job:
+
+1. fit the delays with a simple first-order model;
+2. fit `A` and `B`;
+3. freeze them and train only the network.
+
+The loss uses multiple shooting: start from a measured velocity, integrate the model on its own, and penalise the error in both velocity and distance travelled. The first 20 epochs predict 0.5 s ahead and the next 20 predict 1.5 s, which exposes errors that build up slowly. A little noise on the starting velocity teaches the model to cope with an imperfect start. I keep the epoch that does best on the validation flights.
+
+<Figure
+  src="/projects/ml-digital-twin/model-training.png"
+  alt="Measured forward speed with short predictions restarted from the measured speed, over 0.5 s and 1.5 s windows"
+  caption="Multiple shooting, illustrated with the linear part on a test flight. Each orange curve restarts from the measured speed."
+/>
 
 The design also leaves room for a hidden state, meant for things I don't measure, such as the drone's tilt. The version I use has it switched off: turning it on helped over the first second but not over 10.
 
 ### How well it predicts
 
-I trained it on 14 flights, kept 2 for validation, and tested on the other 8: two system-identification flights and the six shapes.
+I trained it on 20 flights: 14 from that first day, plus six more flown on 15 December. Two others are kept for validation, and eight for the test: two system-identification flights and the six shapes.
 
-The test is strict. The model gets the drone's state at one instant, then only the stick commands, with no help from Vicon along the way. Its mean position error is 2.9 cm after 1 s, 16 cm after 5 s and 0.30 m after 10 s. For scale, assuming the drone keeps its current velocity gives 3.1 m after 10 s.
+The test is strict. The model gets the drone's state at one instant, then only the stick commands, with no help from Vicon along the way. Its mean position error is 2.8 cm after 1 s, 16 cm after 5 s and 0.29 m after 10 s. For scale, the linear part alone gives 0.39 m after 10 s, and assuming the drone keeps its current velocity gives 3.1 m.
+
+<Figure
+  src="/projects/ml-digital-twin/model-rollouts.png"
+  alt="Four 10-second predictions on a square flight seen from above, for the linear part alone and the full model, against Vicon"
+  caption="The four 10 s windows of one square test flight, seen from above. The square is the start and the dots are the ends. Above each plot: the final error of the linear part, then of the full model."
+/>
+
+It has limits. The training data has almost no x, y or z sticks above 0.3, so beyond that the model extrapolates. It also knows nothing about battery level, wind or ground effect.
 
 The real drone is also much harder than the simulator: in Gazebo, the same model reaches 2 cm at 10 s.
 
@@ -121,7 +176,7 @@ On its own, the twin only sees the sticks, so its small errors add up. The Tello
 - **Predict.** 50 times per second, the twin predicts the next velocity, and the filter grows its uncertainty a little.
 - **Correct.** When a telemetry reading arrives, the filter moves the prediction towards it. How far depends on which of the two is more certain.
 
-The telemetry is calibrated against Vicon on the training flights first. On the eight test flights, the filter's velocity error is 0.049 m/s, against 0.064 m/s for the calibrated telemetry alone.
+The telemetry is calibrated against Vicon on the training flights first. On the eight test flights, the filter's velocity error is 0.050 m/s, against 0.064 m/s for the calibrated telemetry alone.
 
 It isn't perfect. The filter still underestimates the distance travelled by about 6 %, because the twin is slightly too slow for a given stick. That matters in part 2, where the distance sets the size of everything.
 
@@ -160,12 +215,12 @@ Two caveats. This twin was identified on the same simulator, which flatters it. 
 
 ### On the real drone
 
-The same code runs on the real Tello's video. For now I can only show what it looks like: all the benchmarks in this part were done in simulation, and the distances on the real drone haven't been validated yet. That comes next, in the Vicon arena.
+The same code runs on the real Tello's video. For now I can only show what it looks like: all the benchmarks in this part were done in simulation, and the distances on the real drone haven't been validated yet. That comes next, in the Vicon arena. The depth maps use the best of the filling methods [compared below](#filling-the-gaps).
 
 <Figure
   src="/projects/ml-digital-twin/depth-real.png"
-  alt="Two real images from the Tello with coloured points, next to the depth interpolated between the points"
-  caption="Real images from the Tello. Left: the points, coloured from near (blue) to far (red); grey points have no depth yet. Right: the depth interpolated between them. Black means no estimate."
+  alt="Two real images from the Tello with coloured points, next to denser depth maps from optical flow"
+  caption="Real images from the Tello. Left: the measured points, coloured from near (blue) to far (red). Right: a denser map from optical flow merged over time, computed after the flight. Black means no estimate."
 />
 
 ### Filling the gaps
@@ -186,7 +241,7 @@ These are still experiments; the live view keeps the simple interpolation for no
 
 ## What's next
 
-For the model, I expected an explicit dead zone in the linear part to help. It didn't: after retraining with extra flights, the error stayed at 0.29 m after 10 s, with or without it. The network had probably picked it up already. The next thing to fix is the 6 % on distance.
+For the model, I expected an explicit dead zone in the linear part to help. It didn't: the error stayed at 0.29 m after 10 s, with or without it. The network had probably picked it up already. The next thing to fix is the 6 % on distance.
 
 For depth:
 
