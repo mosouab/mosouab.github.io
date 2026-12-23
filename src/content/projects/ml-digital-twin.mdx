@@ -78,6 +78,11 @@ I tested various architectures from research, and this hybrid one performed best
 
 The idea is to let a simple physics-like formula do most of the work, and have a small neural network correct what the formula gets wrong. The name says the same thing: LSS is the linear state-space part, and KNODE stands for knowledge-based neural ordinary differential equation.
 
+The combination is my own, but the ideas come from published work:
+
+- **KNODE:** [Jiahao et al., 2021](https://arxiv.org/abs/2010.03415) put a known model and a neural network in the same equation, and [Chee et al., 2022](https://arxiv.org/abs/2109.04821) applied it to a quadrotor. Both build on [neural ODEs](https://arxiv.org/abs/1806.07366) (Chen et al., 2018).
+- **State-space models learned from data:** [Forgione and Piga, 2021](https://arxiv.org/abs/2006.02915), and [Beintema et al., 2023](https://arxiv.org/abs/2204.09405), who estimate a hidden state from recent measurements, are close to the linear part.
+
 <Figure
   src="/projects/ml-digital-twin/lss-knode.png"
   alt="Diagram of the LSS-KNODE model: delayed sticks go into a linear part and a neural correction, whose sum is integrated into speed and position, with a Kalman filter correcting the speed from the Tello's telemetry"
