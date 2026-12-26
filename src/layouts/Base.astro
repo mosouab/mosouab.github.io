@@ -59,6 +59,9 @@ const serializedLd = jsonLd ? JSON.stringify(jsonLd).replace(/<\//g, '<\\/') : n
     <link rel="alternate" type="application/rss+xml" title="Mohamed Souab — Notes" href={new URL('/rss.xml', site).href} />
     {serializedLd && <script type="application/ld+json" set:html={serializedLd} />}
     <title>{title}</title>
+    {import.meta.env.PROD && (
+      <script is:inline data-goatcounter="https://mosouab.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+    )}
   </head>
   <body>
     <Nav />
